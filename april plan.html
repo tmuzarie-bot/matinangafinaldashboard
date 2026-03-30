@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Matinanga Marketing Dashboard</title>
+
+<!-- Firebase SDK -->
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js"></script>
+
+<style>
+body {
+    font-family: Arial;
+    margin: 0;
+    background: #0f172a;
+    color: white;
+}
+
+header {
+    background: #020617;
+    padding: 15px;
+    text-align: center;
+    font-size: 20px;
+}
+
+.container { padding: 15px; }
+
+.section {
+    background: #1e293b;
+    padding: 15px;
+    margin-bottom: 20px;
+    border-radius: 10px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 8px;
+    border-bottom: 1px solid #334155;
+    font-size: 14px;
+}
+
+.status { padding: 4px 8px; border-radius: 5px; }
+.pending { background: orange; }
+.posted { background: green; }
+.designing { background: blue; }
+
+button {
+    padding: 5px 8px;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+input, select {
+    padding: 8px;
+    margin: 5px 0;
+    border-radius: 5px;
+    border: none;
+}
+</style>
+</head>
+
+<body>
+
+<header>📊 Matinanga Enterprises Marketing Dashboard</header>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div class="section">
+<h2>🔐 Login</h2>
+<input type="email" id="email" placeholder="Email"><br>
+<input type="password" id="password" placeholder="Password"><br>
+<button onclick="signup()">Sign Up</button>
+<button onclick="login()">Login</button>
+</div>
+
+<!-- FILTER -->
+<div class="section">
+<h2>🔎 Filter</h2>
+<select onchange="filterBrand(this.value)">
+<option value="All">All</option>
+<option value="Scarlet Studios">Scarlet Studios</option>
+<option value="Helena Gifts">Helena Gifts</option>
+<option value="Vast Contractors">Vast Contractors</option>
+</select>
+</div>
+
+<!-- CALENDAR -->
+<div class="section">
+<h2>📅 Content Calendar (Mar 30 – Apr 30)</h2>
+
+<table id="calendarTable">
+<tr>
+<th>Date</th>
+<th>Brand</th>
+<th>Content</th>
+<th>Status</th>
+<th>Action</th>
+</tr>
+</table>
+</div>
+
+</div>
+
+<script>
+
+// Firebase config
+const firebaseConfig = {
+  apiKey: "AIzaSyA575TO2oD9YvXU9y0QynN_VbJ2Hz_e4",
+  authDomain: "matinangadashboard.firebaseapp.com",
+  projectId: "matinangadashboard",
+  storageBucket: "matinangadashboard.firebasestorage.app",
+  messagingSenderId: "47848819904",
+  appId: "1:47848819904:web:16e52afac2c0a00846f125",
+  measurementId: "G-8J6STPFDYL"
+};
+
+firebase.initializeApp(firebaseConfig);
+
+const auth = firebase.auth();
+const db = firebase.database();
+
+let currentFilter = "All";
+
+// AUTH
+function signup() {
+    let email = document.getElementById("email").value;
+    let password = document.getElementById("password").value;
+
+    auth.createUserWithEmailAndPassword(email, password)
+        .then(() => alert("Account created"))
+        .catch(err => alert(err.message));
+}
+
+function login() {
+    let email = document.getElementById("email").value;
+    let password = document.getElementById("password").value;
+
+    auth.signInWithEmailAndPassword(email, password)
+        .then(() => {
+            alert("Logged in");
+            loadTable();
+        })
+        .catch(err => alert(err.message));
+}
+
+// USER ID
+function getUserId() {
+    return auth.currentUser ? auth.currentUser.uid : null;
+}
+
+// DATA GENERATION
+function generatePosts() {
+    const brands = ["Scarlet Studios", "Helena Gifts", "Vast Contractors"];
+    const contentTypes = ["BTS", "Promo", "Testimonial", "Before & After", "Reel"];
+
+    let posts = [];
+    let start = new Date(2026, 2, 30);
+    let end = new Date(2026, 3, 30);
+
+    let i = 0;
+
+    while (start <= end) {
+        if (start.getDay() !== 0) {
+            posts.push({
+                date: start.toLocaleDateString("en-GB"),
+                brand: brands[i % 3],
+                content: contentTypes[i % contentTypes.length]
+            });
+            i++;
+        }
+        start.setDate(start.getDate() + 1);
+    }
+
+    return posts;
+}
+
+const posts = generatePosts();
+
+// SAVE STATUS
+function saveStatus(i, status) {
+    const uid = getUserId();
+    if (!uid) return;
+
+    db.ref("users/" + uid + "/posts/" + i).set({ status });
+}
+
+// GET STATUS
+function getStatus(i, callback) {
+    const uid = getUserId();
+    if (!uid) return callback("Pending");
+
+    db.ref("users/" + uid + "/posts/" + i).once("value", (snap) => {
+        callback(snap.val() ? snap.val().status : "Pending");
+    });
+}
+
+// UPDATE STATUS
+function markPosted(i) {
+    saveStatus(i, "Posted");
+    loadTable();
+}
+
+// FILTER
+function filterBrand(value) {
+    currentFilter = value;
+    loadTable();
+}
+
+// LOAD TABLE
+function loadTable() {
+    if (!auth.currentUser) return;
+
+    const table = document.getElementById("calendarTable");
+
+    table.innerHTML = `
+    <tr>
+    <th>Date</th><th>Brand</th><th>Content</th><th>Status</th><th>Action</th>
+    </tr>`;
+
+    posts.forEach((p, i) => {
+
+        if (currentFilter !== "All" && p.brand !== currentFilter) return;
+
+        getStatus(i, (status) => {
+
+            table.innerHTML += `
+            <tr>
+            <td>${p.date}</td>
+            <td>${p.brand}</td>
+            <td>${p.content}</td>
+            <td class="status ${status.toLowerCase()}">${status}</td>
+            <td><button onclick="markPosted(${i})">Post</button></td>
+            </tr>
+            `;
+        });
+    });
+}
+
+</script>
+
+</body>
+</html>
